@@ -1709,7 +1709,9 @@ function createTournament(o,prog){
   var tref=db.collection('tournaments').doc();
   return runChunks(docs,function(d){var id=d.id,body=Object.assign({},d);delete body.id;
       return db.doc('tournaments/'+tref.id+'/matches/'+id).set(body);},5,prog)
-    .then(function(){return tref.set(t);}).then(function(){return tref.id;});}
+    .then(function(){var out=Object.assign({},t),gm={};(t.groups||[]).forEach(function(g,i){gm['g'+i]=g;});out.groups=gm;return tref.set(out);}).then(function(){return tref.id;});}
+/* Firestoreは「リストの中のリスト」を保存できないので、グループは {g0:[...],g1:[...]} の形で保存する */
+function normT(t){var g=t.groups;if(g&&!Array.isArray(g)){t.groups=Object.keys(g).sort(function(a,b){return parseInt(a.slice(1),10)-parseInt(b.slice(1),10);}).map(function(k){return g[k];});}return t;}
 function createKo(t){
   var rows=standings(t,S.matches),seeds=[];
   for(var r=0;r<t.advance;r++)rows.forEach(function(g){if(g[r])seeds.push(g[r].id);});
@@ -2428,6 +2430,7 @@ window.addEventListener('hashchange',route);
   var cfg=window.TAIKAI_FIREBASE_CONFIG;
   if(!cfg||!cfg.apiKey||/ここに/.test(cfg.apiKey)){S.noCfg=true;S.tLoaded=true;render();return;}
   try{firebase.initializeApp(cfg);db=firebase.firestore();
+    try{db.settings({ignoreUndefinedProperties:true});}catch(e){}
     try{await db.enablePersistence({synchronizeTabs:true});}catch(e){}
     fbAuth=firebase.auth();dl=webDownloads;}catch(e){db=null;}
   if(!db){S.noDb=true;S.tLoaded=true;render();return;}
@@ -2439,7 +2442,7 @@ window.addEventListener('hashchange',route);
   timers.t=setTimeout(function(){S.slow=true;requestRender();},10000);
   S.tLoaded=false;render();
   db.collection('tournaments').onSnapshot(function(snap){
-    S.tList=snap.docs.map(function(d){return Object.assign({id:d.id},d.data());});
+    S.tList=snap.docs.map(function(d){return normT(Object.assign({id:d.id},d.data()));});
     S.tLoaded=true;S.slow=false;clearTimeout(timers.t);
     if(S.view==='t'&&S.cur&&!curT()&&Date.now()-(S.openedAt||0)>8000){goHome();return;}
     if(S.view==='home'&&!S.cur){var m=location.hash.match(/^#t-([\w-]+)$/);if(m&&S.tList.some(function(t){return t.id===m[1];})){openT(m[1]);return;}}
